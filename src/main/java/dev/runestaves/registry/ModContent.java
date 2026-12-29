@@ -9,6 +9,7 @@ import dev.runestaves.core.Wood;
 import dev.runestaves.data.ManaState;
 import dev.runestaves.data.StaffData;
 import dev.runestaves.item.StaffItem;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -42,7 +44,25 @@ public final class ModContent {
 			BuiltInRegistries.DATA_COMPONENT_TYPE, RuneStaves.id("staff"),
 			DataComponentType.<StaffData>builder()
 					.persistent(StaffData.CODEC)
-					.networkSynchronized(ByteBufCodecs.fromCodec(StaffData.CODEC))
+					.networkSynchronized(StreamCodec.<RegistryFriendlyByteBuf, StaffData>of(
+							(buf, data) -> {
+								buf.writeUtf(data.wood().id());
+								buf.writeUtf(data.school().id());
+								buf.writeVarInt(data.slots());
+								buf.writeVarInt(data.runes().size());
+								data.runes().forEach(rune -> buf.writeUtf(rune.id()));
+							},
+							buf -> {
+								Wood wood = Wood.byId(buf.readUtf());
+								School school = School.byId(buf.readUtf());
+								int slots = buf.readVarInt();
+								int count = buf.readVarInt();
+								List<Rune> runes = new ArrayList<>();
+								for (int i = 0; i < count && i < StaffData.MAX_SLOTS; i++) {
+									runes.add(Rune.byId(buf.readUtf()));
+								}
+								return new StaffData(wood, school, slots, runes);
+							}))
 					.build());
 
 	public static final AttachmentType<ManaState> MANA = AttachmentRegistry.create(
